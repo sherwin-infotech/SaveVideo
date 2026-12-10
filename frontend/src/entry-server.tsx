@@ -59,6 +59,20 @@ function buildStructuredData(route: RouteContent): string {
   }
   graph.push({ '@type': 'BreadcrumbList', itemListElement: breadcrumbs });
 
+  for (const section of route.sections) {
+    if (!/^how to\b/i.test(section.heading)) continue;
+    graph.push({
+      '@type': 'HowTo',
+      name: section.heading,
+      image: `${SITE_URL}/og-image.png`,
+      step: section.paragraphs.map((text, index) => ({
+        '@type': 'HowToStep',
+        position: index + 1,
+        text,
+      })),
+    });
+  }
+
   return JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replace(
     /</g,
     '\\u003c',
@@ -69,6 +83,7 @@ function buildHead(route: RouteContent): string {
   const canonical = canonicalUrl(route.path);
   const title = escapeHtml(route.title);
   const description = escapeHtml(route.description);
+  const image = `${SITE_URL}/og-image.png`;
 
   return [
     `<title>${title}</title>`,
@@ -80,9 +95,14 @@ function buildHead(route: RouteContent): string {
     `<meta property="og:title" content="${title}" />`,
     `<meta property="og:description" content="${description}" />`,
     `<meta property="og:url" content="${canonical}" />`,
-    `<meta name="twitter:card" content="summary" />`,
+    `<meta property="og:image" content="${image}" />`,
+    `<meta property="og:image:width" content="1200" />`,
+    `<meta property="og:image:height" content="630" />`,
+    `<meta property="og:image:alt" content="${title}" />`,
+    `<meta name="twitter:card" content="summary_large_image" />`,
     `<meta name="twitter:title" content="${title}" />`,
     `<meta name="twitter:description" content="${description}" />`,
+    `<meta name="twitter:image" content="${image}" />`,
     `<script type="application/ld+json">${buildStructuredData(route)}</script>`,
   ].join('\n    ');
 }

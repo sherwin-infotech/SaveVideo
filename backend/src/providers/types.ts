@@ -4,6 +4,13 @@ import type {
   ProviderCapabilities,
 } from '../schemas/media.js';
 
+export interface DownloadProgress {
+  /** Latest completion percentage reported by the platform tool, 0-100. */
+  percent?: number;
+  /** Human-readable phase, e.g. "Downloading", "Merging audio and video". */
+  stage?: string;
+}
+
 export interface PreparedDownloadStream {
   filename: string;
   mimeType: string;
@@ -26,5 +33,6 @@ export interface MediaProvider {
     formatId: string,
     signal?: AbortSignal,
     customFilename?: string,
+    onProgress?: (progress: DownloadProgress) => void,
   ): Promise<PreparedDownloadStream>;
 }

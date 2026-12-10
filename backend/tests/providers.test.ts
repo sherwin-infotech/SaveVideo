@@ -7,6 +7,11 @@ import {
 } from '../src/providers/instagramDownloadProvider.js';
 import { InternetArchiveProvider } from '../src/providers/internetArchiveProvider.js';
 import { PexelsProvider } from '../src/providers/pexelsProvider.js';
+import {
+  TikTokDownloadProvider,
+  type TikTokDownloadOptions,
+  type TikTokToolRunner,
+} from '../src/providers/tiktokDownloadProvider.js';
 import { WikimediaProvider } from '../src/providers/wikimediaProvider.js';
 import {
   YouTubeDownloadProvider,
@@ -123,6 +128,87 @@ describe('M2 Providers, Asset Manager & Security Helpers', () => {
         'unknown-format',
       ),
     ).rejects.toMatchObject({ code: 'FORMAT_NOT_FOUND' });
+  });
+
+  it('TikTokDownloadProvider exposes downloadable formats for a video', async () => {
+    const runner: TikTokToolRunner = {
+      probe: vi.fn(async () => ({
+        id: '7234567890123456789',
+        title: 'TikTok video',
+        description: 'A sample TikTok caption',
+        uploader: 'Sample Creator',
+        duration: 15,
+        webpage_url: 'https://www.tiktok.com/@sample/video/7234567890123456789',
+        thumbnail: 'https://p16-sign.tiktokcdn.com/thumb.jpg',
+        formats: [
+          { format_id: 'v1080', ext: 'mp4', vcodec: 'h264', acodec: 'none', width: 1080, height: 1920, tbr: 1200 },
+          { format_id: 'v720', ext: 'mp4', vcodec: 'h264', acodec: 'none', width: 720, height: 1280, tbr: 700 },
+          { format_id: 'a1', ext: 'm4a', vcodec: 'none', acodec: 'mp4a.40.2', abr: 128 },
+        ],
+      })),
+      download: vi.fn(async () => undefined),
+    };
+
+    const provider = new TikTokDownloadProvider(10_000_000, runner);
+    const meta = await provider.extractMetadata(
+      new URL('https://www.tiktok.com/@sample/video/7234567890123456789'),
+      'req-tt-1',
+    );
+
+    expect(meta.platform).toBe('tiktok');
+    expect(meta.title).toBe('A sample TikTok caption');
+    expect(meta.downloadable).toBe(true);
+    expect(meta.license?.attribution).toBe('Sample Creator');
+    expect(meta.formats.map((format) => format.id)).toEqual([
+      'tiktok-best',
+      'tiktok-video-720p',
+      'tiktok-audio-m4a',
+    ]);
+    expect(meta.formats.every((format) => format.downloadable)).toBe(true);
+  });
+
+  it('TikTokDownloadProvider downloads a quality and rejects slideshows', async () => {
+    const runner: TikTokToolRunner = {
+      probe: vi.fn(async () => ({
+        id: 'photo123',
+        title: 'Photo slideshow',
+        formats: [{ format_id: 'img', ext: 'webp', vcodec: 'none', acodec: 'none' }],
+      })),
+      download: vi.fn(async (options: TikTokDownloadOptions) => {
+        const target = options.outputTemplate.replace(
+          '%(ext)s',
+          options.audioOnly ? 'm4a' : 'mp4',
+        );
+        await fs.writeFile(target, 'fake-tiktok-bytes');
+      }),
+    };
+
+    const provider = new TikTokDownloadProvider(10_000_000, runner);
+
+    await expect(
+      provider.extractMetadata(
+        new URL('https://www.tiktok.com/@sample/photo/7234567890123456789'),
+        'req-tt-2',
+      ),
+    ).rejects.toMatchObject({ code: 'MEDIA_NOT_FOUND' });
+
+    await expect(
+      provider.extractMetadata(new URL('https://www.tiktok.com/@sample/video/x'), 'req-tt-3'),
+    ).rejects.toMatchObject({ code: 'INVALID_URL' });
+
+    const prepared = await provider.prepareDownload(
+      new URL('https://www.tiktok.com/@sample/video/7234567890123456789'),
+      'tiktok-video-720p',
+    );
+
+    expect(prepared.filename).toBe('tiktok-7234567890123456789-720p.mp4');
+    expect(prepared.fileSizeBytes).toBe(Buffer.byteLength('fake-tiktok-bytes'));
+    expect(await fs.readFile(prepared.tempFilePath!, 'utf8')).toBe('fake-tiktok-bytes');
+    expect(runner.download).toHaveBeenCalledWith(
+      expect.objectContaining({ selector: 'bv*+ba/b', sort: 'res:720', audioOnly: false }),
+    );
+
+    await prepared.cleanup?.();
   });
 
   it('InstagramDownloadProvider exposes downloadable formats for a reel', async () => {

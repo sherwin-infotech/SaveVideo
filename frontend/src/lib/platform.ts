@@ -123,6 +123,7 @@ export function detectPlatformFromInput(rawInput: string): ClientPlatformMatch |
     platform === 'direct' ||
     platform === 'youtube' ||
     platform === 'instagram' ||
+    platform === 'tiktok' ||
     platform === 'wikimedia' ||
     platform === 'internet-archive' ||
     platform === 'pexels';

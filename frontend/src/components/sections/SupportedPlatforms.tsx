@@ -4,7 +4,7 @@ import * as React from 'react';
 const PLATFORMS = [
   { name: 'YouTube', note: 'Video & audio', Icon: Play, status: 'Ready' },
   { name: 'Instagram', note: 'Reels & audio', Icon: Camera, status: 'Ready' },
-  { name: 'TikTok', note: 'Coming soon', Icon: Music2, status: 'Soon' },
+  { name: 'TikTok', note: 'Videos & audio', Icon: Music2, status: 'Ready' },
   { name: 'Direct link', note: 'MP4 · MP3 · M4A', Icon: Link2, status: 'Ready' },
 ];
 

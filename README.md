@@ -19,14 +19,15 @@ flowchart TD
 
     P1["DirectMediaProvider\n(MP4, WebM, Audio, Images, HLS/DASH)"]
     P2["OpenMediaProvider\n(Wikimedia, Internet Archive, Pexels)"]
-    P3["YouTube & Instagram Providers\n(ytDlpRunner + YouTubeAuthorizedProvider)"]
+    P3["YouTube, Instagram & TikTok Providers\n(ytDlpRunner + YouTubeAuthorizedProvider)"]
     P4["MockMediaProvider\n(Demo Samples)"]
 
     Assets["TemporaryAssetManager & DownloadDeliveryService\nSingle-Use Token + Range Streaming + TTL Cleanup"]
 
     User --> FE
     FE -->|POST /api/v1/media/inspect| API
-    FE -->|POST /api/v1/media/prepare| API
+    FE -->|POST /api/v1/media/jobs + poll| API
+    FE -->|POST /api/v1/media/jobs/:id/cancel| API
     FE -->|GET /api/v1/media/download/:assetId| API
 
     API --> Guard --> Det
@@ -43,9 +44,9 @@ flowchart TD
 
 ### Key Folders
 
-- `backend/src/providers/` — Platform adapters (`directMediaProvider.ts`, `openMediaProvider.ts`, `youtubeDownloadProvider.ts`, `instagramDownloadProvider.ts`, `mockMediaProvider.ts`, `parsers/`).
-- `backend/src/services/` — Core pipeline (`urlValidator.ts`, `networkSecurityGuard.ts`, `platformDetector.ts`, `providerRegistry.ts`, `mediaMetadataService.ts`, `mediaProcessingService.ts`, `temporaryAssetManager.ts`, `downloadDeliveryService.ts`).
-- `backend/src/routes/mediaRoutes.ts` — Versioned API endpoints (`/api/v1/health`, `/api/v1/media/providers`, `/api/v1/media/inspect`, `/api/v1/media/prepare`, `/api/v1/media/download/:assetId`).
+- `backend/src/providers/` — Platform adapters (`directMediaProvider.ts`, `openMediaProvider.ts`, `youtubeDownloadProvider.ts`, `instagramDownloadProvider.ts`, `tiktokDownloadProvider.ts`, `mockMediaProvider.ts`, `parsers/`).
+- `backend/src/services/` — Core pipeline (`urlValidator.ts`, `networkSecurityGuard.ts`, `platformDetector.ts`, `providerRegistry.ts`, `mediaMetadataService.ts`, `mediaProcessingService.ts`, `downloadJobService.ts`, `temporaryAssetManager.ts`, `downloadDeliveryService.ts`, `tempDirectorySweeper.ts`).
+- `backend/src/routes/mediaRoutes.ts` — Versioned API endpoints (`/api/v1/health`, `/api/v1/media/providers`, `/api/v1/media/inspect`, `/api/v1/media/prepare`, `/api/v1/media/jobs`, `/api/v1/media/jobs/:jobId`, `/api/v1/media/jobs/:jobId/cancel`, `/api/v1/media/download/:assetId`).
 - `frontend/src/components/downloader/DownloaderWorkspace.tsx` — Main URL input, format selector, preview, and download flow.
 - `frontend/src/pages/` — `HomePage.tsx`, `LandingPage.tsx`, `NotFoundPage.tsx` (prerendered via `entry-server.tsx`).
 
@@ -73,9 +74,9 @@ flowchart TD
    npm run test:e2e
    ```
 
-## YouTube & Instagram Downloads
+## YouTube, Instagram & TikTok Downloads
 
-The backend includes YouTube and Instagram providers powered by
+The backend includes YouTube, Instagram and TikTok providers powered by
 [yt-dlp](https://github.com/yt-dlp/yt-dlp) (`youtube-dl-exec`) and `ffmpeg-static`, so
 those URLs can be inspected and downloaded without a platform API key.
 
@@ -91,8 +92,17 @@ those URLs can be inspected and downloaded without a platform API key.
   `YT_DLP_COOKIES_FILE=/path/to/cookies.txt` (Netscape format). The YouTube provider
   also retries with alternative player clients automatically.
 - Instagram reels and video posts are supported; photo-only posts are rejected.
+- TikTok videos, short `vm.tiktok.com` links and audio are supported; photo slideshows
+  are rejected.
 - Downloads are written to a temporary directory first, capped by
   `MAX_FILE_SIZE_BYTES`, then served from a single-use download token.
+- Progress and cancellation: the frontend starts a job (`POST /api/v1/media/jobs`),
+  polls it for percentage and stage, and can abort it
+  (`POST /api/v1/media/jobs/:jobId/cancel`). The legacy `POST /api/v1/media/prepare`
+  endpoint remains for simple API clients.
+- `yt-dlp` runs under an inactivity watchdog (`PROCESSING_TIMEOUT_MS`). It is killed
+  when it emits no output for that long, so stalled CDNs fail instead of hanging.
+  Stale `savevideo-*` temp directories older than an hour are swept at startup.
 - Only download content you own or are otherwise authorized to save.
 
 ## Pages and SEO
@@ -108,6 +118,7 @@ footer links and metadata all follow automatically.
 | `/instagram-audio-downloader` | save reel audio / instagram mp3 |
 | `/youtube-video-downloader` | save youtube video |
 | `/youtube-shorts-downloader` | save youtube shorts |
+| `/tiktok-video-downloader` | save tiktok video |
 | `/save-video-from-link` | save video from link |
 
 `npm run build` performs four steps:
@@ -118,8 +129,9 @@ footer links and metadata all follow automatically.
 4. writes `frontend/dist/404.html` and `frontend/dist/sitemap.xml`
 
 Each prerendered page ships its own `<title>`, meta description, canonical, Open Graph
-tags and JSON-LD (`WebApplication` + `FAQPage` + `BreadcrumbList`), so crawlers do not
-need to execute JavaScript. The client hydrates the existing markup.
+and Twitter tags (including `og-image.png`), and JSON-LD (`WebApplication` + `FAQPage` +
+`HowTo` + `BreadcrumbList`), so crawlers do not need to execute JavaScript. The client
+hydrates the existing markup.
 
 ### Hosting notes
 

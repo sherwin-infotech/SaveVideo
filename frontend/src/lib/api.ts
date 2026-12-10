@@ -78,6 +78,24 @@ export const PreparedDownloadSchema = z.object({
 
 export type PreparedDownload = z.infer<typeof PreparedDownloadSchema>;
 
+export const DownloadJobSchema = z.object({
+  jobId: z.string(),
+  status: z.enum(['preparing', 'ready', 'error', 'cancelled']),
+  progress: z.number(),
+  stage: z.string(),
+  createdAt: z.string(),
+  ticket: PreparedDownloadSchema.optional(),
+  error: z
+    .object({
+      code: z.string(),
+      message: z.string(),
+      retryable: z.boolean(),
+    })
+    .optional(),
+});
+
+export type DownloadJob = z.infer<typeof DownloadJobSchema>;
+
 const ApiErrorSchema = z.object({
   error: z.object({
     code: z.string(),
@@ -117,6 +135,9 @@ export function getFriendlyErrorMessage(code: string, fallbackMessage: string): 
     RATE_LIMITED: 'Too many requests. Please wait a moment and try again.',
     PROVIDER_UNAVAILABLE: fallbackMessage,
     PROCESSING_TIMEOUT: 'The remote server took too long to respond. Please retry.',
+    JOB_NOT_FOUND: 'This download expired before it finished. Please try again.',
+    DOWNLOAD_FAILED: 'The file transfer failed. Please retry.',
+    CANCELLED: 'The download was cancelled.',
   };
 
   return messages[code] ?? fallbackMessage;
@@ -180,6 +201,60 @@ export async function prepareMediaDownload(
 
   const json: unknown = await response.json();
   return PreparedDownloadSchema.parse(json);
+}
+
+export async function startDownloadJob(
+  url: string,
+  formatId: string,
+  signal?: AbortSignal,
+): Promise<DownloadJob> {
+  const response = await fetch(`${API_BASE_URL}/api/v1/media/jobs`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url, formatId }),
+    signal,
+  });
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  const json: unknown = await response.json();
+  return DownloadJobSchema.parse(json);
+}
+
+export async function getDownloadJob(
+  jobId: string,
+  signal?: AbortSignal,
+): Promise<DownloadJob> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/v1/media/jobs/${encodeURIComponent(jobId)}`,
+    { signal },
+  );
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  const json: unknown = await response.json();
+  return DownloadJobSchema.parse(json);
+}
+
+export async function cancelDownloadJob(
+  jobId: string,
+  signal?: AbortSignal,
+): Promise<DownloadJob> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/v1/media/jobs/${encodeURIComponent(jobId)}/cancel`,
+    { method: 'POST', signal },
+  );
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  const json: unknown = await response.json();
+  return DownloadJobSchema.parse(json);
 }
 
 export function resolveDownloadUrl(downloadPath: string): string {

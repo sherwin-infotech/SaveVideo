@@ -42,7 +42,7 @@ export const HOME_FAQS: FaqEntry[] = [
     id: 'supported-platforms',
     question: 'Which platforms can SaveVideo download from?',
     answer:
-      'YouTube videos, Shorts and audio, Instagram reels, video posts and audio tracks, and direct media links (MP4, WebM, MP3, M4A). Every download goes through format inspection first, so you can choose the resolution or extract audio.',
+      'YouTube videos, Shorts and audio, Instagram reels, video posts and audio tracks, TikTok videos and audio, and direct media links (MP4, WebM, MP3, M4A). Every download goes through format inspection first, so you can choose the resolution or extract audio.',
   },
   {
     id: 'privacy',
@@ -457,6 +457,84 @@ const LANDING_ROUTES: RouteContent[] = [
         path: '/instagram-audio-downloader',
         label: 'Instagram audio downloader',
         description: 'Extract reel audio as an M4A file.',
+      },
+    ],
+  },
+  {
+    path: '/tiktok-video-downloader',
+    title: 'TikTok Video Downloader — Save TikTok Videos Free | SaveVideo',
+    description:
+      'Download public TikTok videos as MP4 in the best available quality, or save the sound as M4A. Free, no signup, no watermark added by SaveVideo.',
+    badge: 'TikTok · Videos',
+    h1: 'TikTok Video',
+    h1Accent: 'Downloader',
+    intro:
+      'Paste a public TikTok link and save the video as MP4, or keep just the sound as M4A. No account and no app needed.',
+    sections: [
+      {
+        heading: 'How to save a TikTok video',
+        paragraphs: [
+          'Open the video in TikTok, tap Share and choose Copy link. Short share links from vm.tiktok.com and full tiktok.com/@user/video links both work.',
+          'Paste the link above and press Download. SaveVideo opens the post, confirms it is public, and lists the real video qualities available.',
+          'Choose a resolution to save the MP4, or choose the audio option if you only want the sound. The temporary copy on our server is removed once the transfer finishes.',
+        ],
+      },
+      {
+        heading: 'Quality and watermark',
+        paragraphs: [
+          'SaveVideo does not add a watermark to anything it downloads. For most public videos the file is the clean upload rather than the version TikTok shares into other apps.',
+          'If the creator baked a caption, sticker or effect into the video itself, that is part of the picture and cannot be removed without editing the file. SaveVideo does not edit content.',
+        ],
+      },
+      {
+        heading: 'What is not supported',
+        paragraphs: [
+          'Private accounts, friends-only posts and region-locked videos cannot be fetched because they require a logged-in session. SaveVideo does not log in or bypass those settings.',
+          'Photo slideshows have no video track, so there is nothing to save. TikTok audio is available whenever the post contains a video.',
+        ],
+      },
+    ],
+    faqs: [
+      {
+        id: 'watermark',
+        question: 'Does SaveVideo add a watermark to TikTok videos?',
+        answer:
+          'No. SaveVideo never adds a watermark. A caption or effect that the creator baked into the video itself will still be visible.',
+      },
+      {
+        id: 'short-link',
+        question: 'Do short vm.tiktok.com links work?',
+        answer:
+          'Yes. Paste the short share link exactly as copied and SaveVideo resolves it to the full post before downloading.',
+      },
+      {
+        id: 'private',
+        question: 'Can I download a private TikTok?',
+        answer:
+          'No. Only public posts can be inspected. Private, friends-only and region-locked videos require a login that SaveVideo does not use.',
+      },
+      {
+        id: 'audio',
+        question: 'Can I save just the sound?',
+        answer:
+          'Yes. Choose the audio-only option and SaveVideo extracts the original track as an M4A file.',
+      },
+    ],
+    related: [
+      {
+        path: '/instagram-reel-downloader',
+        label: 'Instagram reel downloader',
+        description: 'Save public Instagram reels as HD MP4.',
+      },
+      {
+        path: '/youtube-shorts-downloader',
+        label: 'YouTube Shorts downloader',
+        description: 'Save vertical Shorts in their original resolution.',
+      },
+      {
+        path: '/save-video-from-link',
+        label: 'Save video from a link',
+        description: 'Works with any public video or direct media URL.',
       },
     ],
   },

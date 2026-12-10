@@ -8,7 +8,7 @@ import type {
   PlatformId,
   ProviderCapabilities,
 } from '../schemas/media.js';
-import type { MediaProvider, PreparedDownloadStream } from './types.js';
+import type { MediaProvider, DownloadProgress, PreparedDownloadStream } from './types.js';
 import {
   collectProducedFile,
   estimateAudioSize,
@@ -341,6 +341,7 @@ export class InstagramDownloadProvider implements MediaProvider {
     formatId: string,
     signal?: AbortSignal,
     customFilename?: string,
+    onProgress?: (progress: DownloadProgress) => void,
   ): Promise<PreparedDownloadStream> {
     const ref = extractPostRef(url);
     const profile = resolveFormatProfile(formatId);
@@ -360,6 +361,7 @@ export class InstagramDownloadProvider implements MediaProvider {
         maxFileSizeBytes: this.maxFileSizeBytes,
         sort: profile.sort,
         signal,
+        onProgress,
       });
 
       const file = await collectProducedFile(tempDir, this.maxFileSizeBytes, {

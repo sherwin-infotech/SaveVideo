@@ -19,9 +19,12 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import {
   ApiClientError,
+  cancelDownloadJob,
+  getDownloadJob,
+  getFriendlyErrorMessage,
   inspectMediaUrl,
-  prepareMediaDownload,
   resolveDownloadUrl,
+  startDownloadJob,
   type MediaFormat,
   type MediaMetadata,
 } from '@/lib/api';
@@ -43,6 +46,17 @@ interface WorkspaceError {
   retryable: boolean;
 }
 
+function delay(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(resolve, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new DOMException('Aborted', 'AbortError'));
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 export function DownloaderWorkspace(): React.ReactElement {
   const [urlInput, setUrlInput] = React.useState('');
   const [status, setStatus] = React.useState<WorkspaceStatus>('idle');
@@ -51,8 +65,18 @@ export function DownloaderWorkspace(): React.ReactElement {
   const [error, setError] = React.useState<WorkspaceError | null>(null);
   const [clipboardNotice, setClipboardNotice] = React.useState<string | null>(null);
   const [downloadedFilename, setDownloadedFilename] = React.useState<string | null>(null);
+  const [progressPercent, setProgressPercent] = React.useState<number | null>(null);
+  const [progressStage, setProgressStage] = React.useState<string>('');
+  const downloadAbortRef = React.useRef<AbortController | null>(null);
+  const activeJobIdRef = React.useRef<string | null>(null);
 
   const detection = React.useMemo(() => detectPlatformFromInput(urlInput), [urlInput]);
+
+  React.useEffect(() => {
+    return () => {
+      downloadAbortRef.current?.abort();
+    };
+  }, []);
 
   const runInspection = React.useCallback(async (targetUrl: string) => {
     const trimmed = targetUrl.trim();
@@ -118,29 +142,88 @@ export function DownloaderWorkspace(): React.ReactElement {
   };
 
   const handleClear = () => {
+    const jobId = activeJobIdRef.current;
+    if (jobId) {
+      void cancelDownloadJob(jobId).catch(() => undefined);
+      activeJobIdRef.current = null;
+    }
+    downloadAbortRef.current?.abort();
+    downloadAbortRef.current = null;
+
     setUrlInput('');
     setMetadata(null);
     setActiveFormatId(null);
     setError(null);
     setClipboardNotice(null);
     setDownloadedFilename(null);
+    setProgressPercent(null);
+    setProgressStage('');
     setStatus('idle');
+  };
+
+  const handleCancel = () => {
+    const jobId = activeJobIdRef.current;
+    if (jobId) {
+      void cancelDownloadJob(jobId).catch(() => undefined);
+      activeJobIdRef.current = null;
+    }
+    downloadAbortRef.current?.abort();
   };
 
   const handleDownloadFormat = async (format: MediaFormat) => {
     if (!metadata || !format.downloadable) return;
 
+    const controller = new AbortController();
+    downloadAbortRef.current = controller;
+    activeJobIdRef.current = null;
+
     setActiveFormatId(format.id);
     setStatus('preparing');
     setError(null);
     setDownloadedFilename(null);
+    setProgressPercent(0);
+    setProgressStage('Starting download...');
 
     try {
-      const ticket = await prepareMediaDownload(metadata.normalizedUrl, format.id);
+      const job = await startDownloadJob(metadata.normalizedUrl, format.id);
+      activeJobIdRef.current = job.jobId;
+      let current = job;
+
+      while (current.status === 'preparing') {
+        setProgressPercent(current.progress);
+        setProgressStage(current.stage);
+        await delay(800, controller.signal);
+        current = await getDownloadJob(job.jobId, controller.signal);
+      }
+
+      if (current.status === 'cancelled') {
+        setStatus('ready');
+        setProgressPercent(null);
+        setProgressStage('');
+        return;
+      }
+
+      if (current.status === 'error' || !current.ticket) {
+        const code = current.error?.code ?? 'DOWNLOAD_ERROR';
+        throw new ApiClientError(
+          code,
+          getFriendlyErrorMessage(
+            code,
+            current.error?.message ?? 'The download could not be prepared. Please retry.',
+          ),
+          current.error?.retryable ?? true,
+          502,
+        );
+      }
+
+      activeJobIdRef.current = null;
+      const ticket = current.ticket;
       setStatus('downloading');
+      setProgressPercent(100);
+      setProgressStage('Starting file transfer...');
 
       const downloadUrl = resolveDownloadUrl(ticket.downloadPath);
-      const fileResponse = await fetch(downloadUrl);
+      const fileResponse = await fetch(downloadUrl, { signal: controller.signal });
 
       if (!fileResponse.ok) {
         throw new ApiClientError(
@@ -151,7 +234,29 @@ export function DownloaderWorkspace(): React.ReactElement {
         );
       }
 
-      const blob = await fileResponse.blob();
+      const totalBytes = Number(fileResponse.headers.get('content-length') ?? 0);
+      let blob: Blob;
+
+      if (fileResponse.body && totalBytes > 0) {
+        const reader = fileResponse.body.getReader();
+        const chunks: BlobPart[] = [];
+        let receivedBytes = 0;
+
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (!value) continue;
+          chunks.push(new Uint8Array(value).buffer);
+          receivedBytes += value.byteLength;
+          setProgressPercent(Math.min(99, Math.round((receivedBytes / totalBytes) * 100)));
+          setProgressStage('Saving file...');
+        }
+
+        blob = new Blob(chunks, { type: ticket.mimeType });
+      } else {
+        blob = await fileResponse.blob();
+      }
+
       const objectUrl = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = objectUrl;
@@ -162,8 +267,17 @@ export function DownloaderWorkspace(): React.ReactElement {
       URL.revokeObjectURL(objectUrl);
 
       setDownloadedFilename(ticket.filename);
+      setProgressPercent(null);
+      setProgressStage('');
       setStatus('downloaded');
     } catch (err) {
+      if (controller.signal.aborted) {
+        setStatus('ready');
+        setProgressPercent(null);
+        setProgressStage('');
+        return;
+      }
+
       if (err instanceof ApiClientError) {
         setError({ code: err.code, message: err.message, retryable: err.retryable });
       } else {
@@ -173,8 +287,14 @@ export function DownloaderWorkspace(): React.ReactElement {
           retryable: true,
         });
       }
+      setProgressPercent(null);
+      setProgressStage('');
       setStatus('error');
     } finally {
+      if (downloadAbortRef.current === controller) {
+        downloadAbortRef.current = null;
+      }
+      activeJobIdRef.current = null;
       setActiveFormatId(null);
     }
   };
@@ -280,6 +400,42 @@ export function DownloaderWorkspace(): React.ReactElement {
           </p>
         )}
       </form>
+
+      {/* Live progress + cancel */}
+      {(status === 'preparing' || status === 'downloading') && (
+        <div
+          className="mt-5 rounded-2xl border border-indigo-400/25 bg-indigo-500/[0.07] p-4"
+          aria-live="polite"
+        >
+          <div className="flex items-center justify-between gap-3 text-sm">
+            <span className="inline-flex min-w-0 items-center gap-2 font-medium text-indigo-100">
+              <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+              <span className="truncate">{progressStage || 'Preparing download...'}</span>
+            </span>
+            <span className="shrink-0 text-xs tabular-nums text-slate-300">
+              {progressPercent !== null ? `${Math.round(progressPercent)}%` : 'Working...'}
+            </span>
+          </div>
+          <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-white/10">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-indigo-400 to-cyan-400 transition-[width] duration-300"
+              style={{ width: `${progressPercent ?? 8}%` }}
+            />
+          </div>
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <p className="text-xs text-slate-400">
+              You can cancel and pick another quality at any time.
+            </p>
+            <button
+              type="button"
+              onClick={handleCancel}
+              className="shrink-0 rounded-lg border border-white/10 bg-white/[0.06] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-white/[0.12] cursor-pointer"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Loading Skeleton */}
       {status === 'inspecting' && (

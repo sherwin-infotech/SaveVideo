@@ -1,5 +1,6 @@
 import { loadConfig } from './config/env.js';
 import { buildApp } from './app.js';
+import { sweepStaleTempDirectories } from './services/tempDirectorySweeper.js';
 
 async function main(): Promise<void> {
   const config = loadConfig();
@@ -17,6 +18,11 @@ async function main(): Promise<void> {
   process.on('SIGTERM', () => {
     void shutdown('SIGTERM');
   });
+
+  const swept = await sweepStaleTempDirectories();
+  if (swept.removed > 0) {
+    app.log.info(swept, 'removed stale temporary media directories');
+  }
 
   try {
     await app.listen({ port: config.PORT, host: config.HOST });

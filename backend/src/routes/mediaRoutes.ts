@@ -4,6 +4,7 @@ import {
   PrepareDownloadRequestSchema,
 } from '../schemas/media.js';
 import type { DownloadDeliveryService } from '../services/downloadDeliveryService.js';
+import type { DownloadJobService } from '../services/downloadJobService.js';
 import type { MediaMetadataService } from '../services/mediaMetadataService.js';
 import type { MediaProcessingService } from '../services/mediaProcessingService.js';
 import type { ProviderCapabilityRegistry } from '../services/providerCapabilityRegistry.js';
@@ -13,6 +14,7 @@ export interface MediaRoutesDeps {
   mediaMetadataService: MediaMetadataService;
   mediaProcessingService: MediaProcessingService;
   downloadDeliveryService: DownloadDeliveryService;
+  downloadJobService: DownloadJobService;
   providerRegistry: ProviderRegistry;
   capabilityRegistry: ProviderCapabilityRegistry;
 }
@@ -140,6 +142,57 @@ export async function registerMediaRoutes(
     );
     return reply.status(200).send(ticket);
   });
+
+  /**
+   * Job API: start a prepare job, poll it for progress, and cancel it.
+   * The older POST /media/prepare endpoint stays for simple API clients.
+   */
+  app.post('/api/v1/media/jobs', async (request, reply) => {
+    const body = PrepareDownloadRequestSchema.parse(request.body);
+    const job = deps.downloadJobService.start(body.url, body.formatId, body.customFilename);
+    request.log.info({ jobId: job.jobId }, 'download job started');
+    return reply.status(202).send(job);
+  });
+
+  app.get<{ Params: { jobId: string } }>(
+    '/api/v1/media/jobs/:jobId',
+    {
+      // The browser polls this endpoint while a download is in progress, so it
+      // needs a much higher ceiling than the global 60 requests/minute.
+      config: { rateLimit: { max: 300, timeWindow: 60_000 } },
+    },
+    async (request, reply) => {
+      const job = deps.downloadJobService.get(request.params.jobId);
+      if (!job) {
+        return reply.status(404).send({
+          error: {
+            code: 'JOB_NOT_FOUND',
+            message: 'This download job has expired or does not exist.',
+            retryable: true,
+          },
+        });
+      }
+      return reply.status(200).send(job);
+    },
+  );
+
+  app.post<{ Params: { jobId: string } }>(
+    '/api/v1/media/jobs/:jobId/cancel',
+    async (request, reply) => {
+      const job = deps.downloadJobService.cancel(request.params.jobId);
+      if (!job) {
+        return reply.status(404).send({
+          error: {
+            code: 'JOB_NOT_FOUND',
+            message: 'This download job has expired or does not exist.',
+            retryable: true,
+          },
+        });
+      }
+      request.log.info({ jobId: job.jobId }, 'download job cancelled');
+      return reply.status(200).send(job);
+    },
+  );
 
   app.get<{ Params: { assetId: string } }>('/api/v1/media/download/:assetId', async (request, reply) => {
     return handleAssetDownload(request.params.assetId, request, reply, deps.downloadDeliveryService);

@@ -50,5 +50,11 @@ describe('detectPlatformFromInput', () => {
       platform: 'instagram',
       statusLabel: 'Downloadable',
     });
+
+    expect(detectPlatformFromInput('https://www.tiktok.com/@user/video/123')).toMatchObject({
+      isValidUrl: true,
+      platform: 'tiktok',
+      statusLabel: 'Downloadable',
+    });
   });
 });

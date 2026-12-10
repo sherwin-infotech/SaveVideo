@@ -9,9 +9,11 @@ import { DirectMediaProvider } from './providers/directMediaProvider.js';
 import { InstagramDownloadProvider } from './providers/instagramDownloadProvider.js';
 import { MockMediaProvider } from './providers/mockMediaProvider.js';
 import { OpenMediaProvider } from './providers/openMediaProvider.js';
+import { TikTokDownloadProvider } from './providers/tiktokDownloadProvider.js';
 import { YouTubeDownloadProvider } from './providers/youtubeDownloadProvider.js';
 import { registerMediaRoutes } from './routes/mediaRoutes.js';
 import { DownloadDeliveryService } from './services/downloadDeliveryService.js';
+import { DownloadJobService } from './services/downloadJobService.js';
 import { MediaMetadataService } from './services/mediaMetadataService.js';
 import { MediaProcessingService } from './services/mediaProcessingService.js';
 import { PlatformDetector } from './services/platformDetector.js';
@@ -83,6 +85,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   );
   registerProvider(new YouTubeDownloadProvider(config.MAX_FILE_SIZE_BYTES));
   registerProvider(new InstagramDownloadProvider(config.MAX_FILE_SIZE_BYTES));
+  registerProvider(new TikTokDownloadProvider(config.MAX_FILE_SIZE_BYTES));
 
   const downloadDeliveryService = new DownloadDeliveryService(
     config.DOWNLOAD_TTL_SECONDS,
@@ -100,8 +103,10 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     providerRegistry,
     downloadDeliveryService,
   );
+  const downloadJobService = new DownloadJobService(mediaProcessingService);
 
   app.addHook('onClose', async () => {
+    await downloadJobService.dispose();
     await downloadDeliveryService.dispose();
   });
 
@@ -162,6 +167,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     mediaMetadataService,
     mediaProcessingService,
     downloadDeliveryService,
+    downloadJobService,
     providerRegistry,
     capabilityRegistry,
   });

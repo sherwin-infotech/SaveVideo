@@ -8,7 +8,7 @@ import type {
   PlatformId,
   ProviderCapabilities,
 } from '../schemas/media.js';
-import type { MediaProvider, PreparedDownloadStream } from './types.js';
+import type { MediaProvider, DownloadProgress, PreparedDownloadStream } from './types.js';
 import {
   collectProducedFile,
   estimateAudioSize,
@@ -280,6 +280,7 @@ export class YouTubeDownloadProvider implements MediaProvider {
     formatId: string,
     signal?: AbortSignal,
     customFilename?: string,
+    onProgress?: (progress: DownloadProgress) => void,
   ): Promise<PreparedDownloadStream> {
     const videoId = extractVideoId(url);
     const profile = resolveFormatProfile(formatId);
@@ -298,6 +299,7 @@ export class YouTubeDownloadProvider implements MediaProvider {
         audioOnly: profile.audioOnly,
         maxFileSizeBytes: this.maxFileSizeBytes,
         signal,
+        onProgress,
       });
 
       const file = await collectProducedFile(tempDir, this.maxFileSizeBytes, {

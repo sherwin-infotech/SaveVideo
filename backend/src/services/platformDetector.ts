@@ -87,7 +87,9 @@ export class PlatformDetector {
       platform === 'youtube' ||
       platform === 'wikimedia' ||
       platform === 'internet-archive' ||
-      platform === 'pexels';
+      platform === 'pexels' ||
+      platform === 'instagram' ||
+      platform === 'tiktok';
 
     return {
       platform,
