@@ -6,8 +6,48 @@ It runs at **https://savevideo.holyspace.live** and is a HolySpace project.
 
 ## Architecture
 
-- `frontend/` — React 19, TypeScript (strict), Vite, Tailwind CSS, Lucide icons, Vitest, Playwright
-- `backend/` — Node.js, TypeScript (strict), Fastify, Zod, Helmet, CORS, Rate Limiting, Vitest
+- `frontend/` — React 19, TypeScript (strict), Vite (SSR prerendered), Tailwind CSS, Lucide icons, Vitest, Playwright
+- `backend/` — Node.js, TypeScript (strict), Fastify, Zod, Helmet, CORS, Rate Limiting, `youtube-dl-exec` / `ffmpeg-static`, Vitest
+
+```mermaid
+flowchart TD
+    User["User Browser\n(http://localhost:5173)"]
+    FE["Frontend (React + Vite)\nHomePage / LandingPage / DownloaderWorkspace"]
+    API["Fastify API (http://127.0.0.1:4000)\nHelmet / CORS / RateLimit / Zod"]
+    Guard["NetworkSecurityGuard & UrlValidator\nScheme / SSRF / DNS / Redirects / Ports"]
+    Det["PlatformDetector & ProviderRegistry"]
+
+    P1["DirectMediaProvider\n(MP4, WebM, Audio, Images, HLS/DASH)"]
+    P2["OpenMediaProvider\n(Wikimedia, Internet Archive, Pexels)"]
+    P3["YouTube & Instagram Providers\n(ytDlpRunner + YouTubeAuthorizedProvider)"]
+    P4["MockMediaProvider\n(Demo Samples)"]
+
+    Assets["TemporaryAssetManager & DownloadDeliveryService\nSingle-Use Token + Range Streaming + TTL Cleanup"]
+
+    User --> FE
+    FE -->|POST /api/v1/media/inspect| API
+    FE -->|POST /api/v1/media/prepare| API
+    FE -->|GET /api/v1/media/download/:assetId| API
+
+    API --> Guard --> Det
+    Det --> P1
+    Det --> P2
+    Det --> P3
+    Det --> P4
+
+    P1 --> Assets
+    P2 --> Assets
+    P3 --> Assets
+    P4 --> Assets
+```
+
+### Key Folders
+
+- `backend/src/providers/` — Platform adapters (`directMediaProvider.ts`, `openMediaProvider.ts`, `youtubeDownloadProvider.ts`, `instagramDownloadProvider.ts`, `mockMediaProvider.ts`, `parsers/`).
+- `backend/src/services/` — Core pipeline (`urlValidator.ts`, `networkSecurityGuard.ts`, `platformDetector.ts`, `providerRegistry.ts`, `mediaMetadataService.ts`, `mediaProcessingService.ts`, `temporaryAssetManager.ts`, `downloadDeliveryService.ts`).
+- `backend/src/routes/mediaRoutes.ts` — Versioned API endpoints (`/api/v1/health`, `/api/v1/media/providers`, `/api/v1/media/inspect`, `/api/v1/media/prepare`, `/api/v1/media/download/:assetId`).
+- `frontend/src/components/downloader/DownloaderWorkspace.tsx` — Main URL input, format selector, preview, and download flow.
+- `frontend/src/pages/` — `HomePage.tsx`, `LandingPage.tsx`, `NotFoundPage.tsx` (prerendered via `entry-server.tsx`).
 
 ## Quick Start
 
@@ -23,6 +63,8 @@ It runs at **https://savevideo.holyspace.live** and is a HolySpace project.
    npm run dev:backend
    npm run dev:frontend
    ```
+   - Open **http://localhost:5173/** in your browser (use `localhost`, not `127.0.0.1`, if Vite binds to IPv6 `::`).
+   - Backend API health check: **http://127.0.0.1:4000/api/v1/health**
 4. Run verification:
    ```bash
    npm run lint
