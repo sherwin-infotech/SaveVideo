@@ -150,4 +150,41 @@ hydrates the existing markup.
 - Load landing-page metadata from the URL, never from platform logos: use platform
   names only descriptively (for example, "Instagram Reel Downloader").
 
+## Repository and Git accounts
+
+This project lives at `github.com/sherwin-infotech/SaveVideo` and is pushed as the
+`sherwin-infotech` account. The machine also keeps a personal `srisri-t` account, so
+Git Credential Manager stores both and the repository itself decides which one to use.
+
+```powershell
+git remote -v
+# origin  https://github.com/sherwin-infotech/SaveVideo.git (fetch)
+# origin  https://github.com/sherwin-infotech/SaveVideo.git (push)
+
+git config --local --get-regexp "^user\.|^credential\."
+# user.name                        sherwin-infotech
+# user.email                       328986941+sherwin-infotech@users.noreply.github.com
+# credential.https://github.com.username  sherwin-infotech
+```
+
+The `credential.https://github.com.username` line is the important one. Without it,
+GCM falls back to whichever GitHub account it stored last; with it, every push from
+this folder authenticates as `sherwin-infotech`. Credentials stay in Windows
+Credential Manager, so no token is ever kept in the repository.
+
+For a new repository under the same account:
+
+```powershell
+git remote set-url origin https://github.com/sherwin-infotech/<Repo>.git
+git config --local user.name "sherwin-infotech"
+git config --local user.email "<numeric-id>+sherwin-infotech@users.noreply.github.com"
+git config --local credential.https://github.com.username "sherwin-infotech"
+```
+
+Add the account once with `git credential-manager github login --username
+sherwin-infotech --browser`, then list what is stored with `git
+credential-manager github list`. To remove a single stale entry from the Windows
+store, use `cmdkey /delete:"git:https://github.com"` after checking the exact target
+with `cmdkey /list`; deleting the wrong target removes a working account.
+
 
