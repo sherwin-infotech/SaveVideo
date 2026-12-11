@@ -86,6 +86,11 @@ those URLs can be inspected and downloaded without a platform API key.
   npm --prefix backend install-scripts approve youtube-dl-exec ffmpeg-static esbuild
   ```
 - Set `YT_DLP_PATH` in `backend/.env` to use a custom yt-dlp executable.
+- CI installs the backend with `YOUTUBE_DL_SKIP_DOWNLOAD=1` (set in
+  `.github/workflows/ci.yml`). Unit tests stub the yt-dlp runner and Playwright uses
+  the mock provider, so no binary is needed there, and skipping avoids the
+  unauthenticated GitHub API rate limit that shared runner IPs hit. A local
+  `npm install` still downloads the binary.
 - If a platform asks the server to "confirm you're not a bot" (YouTube) or requires
   login (private/age-restricted Instagram content), provide cookies via
   `YT_DLP_COOKIES_FROM_BROWSER=chrome` (close Chrome first) or
